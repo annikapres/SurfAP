@@ -1,0 +1,5 @@
+skill_level,min_face_ft,max_face_ft,description,suggested_board,board_reason
+Beginner,1,3,"Gentle, forgiving waves or whitewater ideal for learning pop-ups, paddling, and balance on a longboard or foam board.",Foam board / longboard,More flotation and stability
+Intermediate,3,6,"More power and wave face to angle along, catch unbroken waves consistently, trim, and start linking turns.",Funboard / mid-length / fish,Versatility as skills develop
+Advanced,6,10,"Steeper, heavier waves with stronger currents and harder wipeouts, requiring solid duck diving, spot knowledge, and controlled maneuvers.",Shortboard / step-up,More control in powerful conditions
+Expert,10,15,"Large, powerful surf with serious consequences for mistakes, demanding quick takeoffs, high-performance control, or specialized big-wave gear.",Performance shortboard / big-wave gun,Equipment suited to the specific conditions
