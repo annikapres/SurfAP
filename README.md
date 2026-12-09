@@ -1,4 +1,4 @@
-# Swell-Scout
+# SurfAP
 
 ## The Plan
 
