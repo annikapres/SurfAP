@@ -52,8 +52,7 @@ def _(COLORS, mo):
                     border-radius: 24px; padding: 28px 32px; margin-bottom: 4px;">
             <h1 style="margin:0; color:{COLORS["text"]};">🌊 SurfAP</h1>
             <p style="margin:8px 0 0; color:{COLORS["text"]}; font-size:16px; max-width: 640px;">
-                Find New England surf spots that match <b>your</b> skill level —
-                real forecasts, board picks, and a map of where to go.
+                Find New England surf spots that match <b>your</b> skill level — real forecasts, board picks, and a map of where to go.
             </p>
             <a href="#surfboard-info" class="jump-to-surfboard-info">
                 📋 Jump to Surfboard Info
