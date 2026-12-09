@@ -22,7 +22,7 @@ who surfs casually and doesn't know the area's break names or forecast jargon.
 through Expert) or type a free-text description of their experience and let the AI step pick a
 level for them. They can also pick which states to search. They then see a table of matching surf
 spots, a map, a bar chart of current wave heights, and — after clicking a row — that spot's weather,
-water temperature/wetsuit recommendation, and a 7-day forecast calendar.
+and water temperature/wetsuit recommendation.
 
 **Which table holds real data:** `surf_forecasts` (I opened `db/data/surf_forecasts.csv` myself) holds
 real hourly wave height, period, direction, and sea surface temperature for each spot, pulled from
