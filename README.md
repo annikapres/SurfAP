@@ -12,6 +12,33 @@ The AI feature will interpret a user's description of their surfing experience a
 
 The goal is to create an interactive, easy-to-use platform that combines real-time marine forcast data, database queries, data visualization, and AI to help surfers compare locations and make more informed decisions about where to surf.
 
+## 1. Who it's for and how it works
+
+**Who will use it:** a surfer planning a trip to the New England coast, picking a spot that matches
+their skill level and the current conditions. The person outside this course trying it is a friend
+who surfs casually and doesn't know the area's break names or forecast jargon.
+
+**What they choose or type, and what they see:** they either click a skill-level card (Beginner
+through Expert) or type a free-text description of their experience and let the AI step pick a
+level for them. They can also pick which states to search. They then see a table of matching surf
+spots, a map, a bar chart of current wave heights, and — after clicking a row — that spot's weather,
+water temperature/wetsuit recommendation, and a 7-day forecast calendar.
+
+**Which table holds real data:** `surf_forecasts` (I opened `db/data/surf_forecasts.csv` myself) holds
+real hourly wave height, period, direction, and sea surface temperature for each spot, pulled from
+the [Open-Meteo Marine Weather API](https://open-meteo.com/en/docs/marine-weather-api). `surf_spots`
+and `weather_forecasts` are also real data (see Data sources below); only `skill_levels` and
+`wetsuit_guide` are reference tables I wrote by hand.
+
+**Which tables the answer comes from:** the main query joins three tables — `surf_spots` (name,
+state, coordinates), `surf_forecasts` (wave height, period, water temp), and `wetsuit_guide`
+(recommended wetsuit for that water temperature) — connecting `surf_spots` to `surf_forecasts` on
+`spot_id`, and `surf_forecasts` to `wetsuit_guide` on a `sea_surface_temp_c BETWEEN` range match.
+
+**What the AI step does:** it reads the surfer's free-text description and returns the one skill
+level that best fits, so someone who doesn't know surf terms still gets routed to the right
+wave-height filter instead of having to guess a label themselves.
+
 ## Data sources
 
 - `db/data/surf_spots.csv`: 17 real New England beach/break locations (Massachusetts, Rhode Island, Connecticut, New Hampshire, Maine). Coordinates from the [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api), downloaded 12/5/2026.
@@ -19,7 +46,9 @@ The goal is to create an interactive, easy-to-use platform that combines real-ti
 - `db/data/weather_forecasts.csv`: real hourly air temperature, weather code (sunny/cloudy/rainy/etc.), and UV index for each spot, from the [Open-Meteo Weather Forecast API](https://open-meteo.com/en/docs/api), downloaded 12/9/2026.
 - `db/data/skill_levels.csv`: reference table of the four skill levels (Beginner, Intermediate, Advanced, Expert), their wave face-height range in feet, and the recommended board for each. Written by hand from the assignment's surfer-skill guidelines, not loaded from an API.
 
-## How to use it
+## 2. How to use it
+
+Live product: https://surfap.onrender.com/ *(walkthrough video: add link here when you submit)*
 
 1. Open this folder in a terminal.
 2. `uv sync`
@@ -28,13 +57,46 @@ The goal is to create an interactive, easy-to-use platform that combines real-ti
 5. `uv run python db/build.py` to build `db/database.duckdb`.
 6. `uv run marimo run surfap.py`
 
-## The AI step
+This is for a surfer living in New England or planning a trip, who wants to find a spot matching their skill level and see the current conditions, without having to know specific break names or forecast jargon themselves. 
 
-A text box lets a surfer describe their experience in their own words (e.g. "I've only surfed a
-few times on small whitewater and get nervous in anything bigger"). Clicking "Pick my skill level
-with AI" sends that text to `deepseek/deepseek-v4.1-flash-1017` through OpenRouter, asking it to
-reply with the one skill level (Beginner/Intermediate/Advanced/Expert) that best matches. The AI's
-answer pre-selects that skill level's button, which drives the SQL query's wave-height filter — so
-someone who doesn't know surf terminology still gets a skill level picked for them. The cell that
-makes this call is the one starting `def _(ai_description, ai_run_button, json, mo, os, requests, ...)`
-in `surfap.py`.
+## 3. The person who tried it
+
+*(Fill in: who they are, what they did with the app, and what they asked. This needs to be a real
+person's real feedback — I can't make this up for you.)*
+
+## 4. How I know these numbers are right
+
+The number of matching spots shown above the map (from the SQL join) is recomputed independently in
+polars, in the cell right below it in `surfap.py` (the one starting `def _(chosen, con, mo, pl,
+state_multiselect, table_rows):`). It re-joins `surf_forecasts` to `surf_spots` and `wetsuit_guide`
+using the same skill-level and state filters, counts the distinct matching spots with polars instead
+of SQL, and prints both counts side by side with a ✅/⚠️ so you can see at a glance whether they
+agree. Running that cell with the default Beginner/all-states selection shows **13 = 13**.
+
+## 5. My SQL join and my AI step
+
+**The SQL join** — in the cell starting `def _(chosen, con, state_multiselect):` in `surfap.py`:
+it joins `surf_spots` to `surf_forecasts` on `spot_id` (to get each spot's current wave height), then
+joins the result to `wetsuit_guide` by matching `sea_surface_temp_c` into a `BETWEEN min_temp_c AND
+max_temp_c` range (to attach the right wetsuit recommendation for that water temperature). The
+chosen skill level's wave-height range and the picked states are passed in as `?` parameters, never
+as raw text in the query.
+
+**The AI step** — in the cell starting `def _(ai_description, ai_run_button, json, mo, os, requests,
+set_ai_skill, skill_levels):` in `surfap.py`: it takes the surfer's free-text description, sends it
+to `deepseek/deepseek-v4.1-flash-1017` through OpenRouter asking for the one best-matching skill
+level as JSON, and — if the reply is one of the four valid levels — uses `set_ai_skill` to make that
+level the pre-selected button, which then drives the SQL join's wave-height filter above.
+
+## 6. The verification question
+
+*(Fill in: pick one AI reply you got from the skill-level feature that you didn't just accept —
+what did it say, what did you change or re-check, and how did you know it was wrong? Point to the
+commit or cell. If it got it right every time you tried, say what you did to check that, e.g. trying
+a few different descriptions and confirming each landed on the skill level you expected.)*
+
+## 7. Going further
+
+*(Fill in: this app already has a map, a weather/water-temp card, and a 7-day forecast calendar
+beyond the core plan — pick one of those, or something else you tried, and describe it in a sentence
+or two. It doesn't have to work.)*

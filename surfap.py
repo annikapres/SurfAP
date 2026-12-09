@@ -311,6 +311,33 @@ def _(mo, table_rows):
 
 
 @app.cell
+def _(chosen, con, mo, pl, state_multiselect, table_rows):
+    # recompute the matching-spot count in polars, as a check against the SQL query above
+    _spots_df = con.execute("SELECT spot_id, state FROM surf_spots").pl()
+    _forecasts_df = con.execute("SELECT spot_id, wave_height_ft, sea_surface_temp_c FROM surf_forecasts").pl()
+    _wetsuit_df = con.execute("SELECT min_temp_c, max_temp_c FROM wetsuit_guide").pl()
+
+    _joined = _forecasts_df.join(_spots_df, on="spot_id")
+    _in_range = _joined.filter(
+        (pl.col("wave_height_ft") >= chosen["min_face_ft"])
+        & (pl.col("wave_height_ft") <= chosen["max_face_ft"])
+        & (pl.col("state").is_in(state_multiselect.value))
+    )
+    # a spot only counts if at least one of its in-range hours also has a matching wetsuit temp range
+    _has_wetsuit = _in_range.join(_wetsuit_df, how="cross").filter(
+        (pl.col("sea_surface_temp_c") >= pl.col("min_temp_c")) & (pl.col("sea_surface_temp_c") <= pl.col("max_temp_c"))
+    )
+    polars_count = _has_wetsuit.select("spot_id").unique().height
+    sql_count = len(table_rows)
+
+    mo.md(f"""
+    **Check:** polars recount of matching spots = **{polars_count}**, SQL query count = **{sql_count}**
+    — {"✅ they agree" if polars_count == sql_count else "⚠️ they differ"}.
+    """)
+    return
+
+
+@app.cell
 def _(all_spots, go, mo, table_rows):
     # brighter, high-contrast marker colors so points stand out against the map tiles
     OTHER_MARKER_COLOR = "#2F6FED"
