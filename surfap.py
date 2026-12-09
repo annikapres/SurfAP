@@ -12,8 +12,15 @@ def _():
     import polars as pl
     import plotly.graph_objects as go
     import datetime
+    import json
+    import os
 
-    return alt, datetime, duckdb, go, mo, pl
+    import requests
+    from dotenv import load_dotenv
+
+    _ = load_dotenv()  # reads OPENROUTER_API_KEY from .env into the environment
+
+    return alt, datetime, duckdb, go, json, mo, os, pl, requests
 
 
 @app.cell
@@ -110,11 +117,18 @@ def _(con):
 
 
 @app.cell
-def _(COLORS, mo):
+def _(mo):
+    # shared state so the AI step and the skill-level buttons can both set the chosen skill
+    get_ai_skill, set_ai_skill = mo.state(None)
+    return get_ai_skill, set_ai_skill
+
+
+@app.cell
+def _(COLORS, get_ai_skill, mo):
     # one rounded card per skill level, shown as a single-select radio group
     skill_dropdown = mo.ui.radio(
         options=["Beginner", "Intermediate", "Advanced", "Expert"],
-        value="Beginner",
+        value=get_ai_skill() or "Beginner",
         inline=True,
     )
     mo.Html(
@@ -155,14 +169,57 @@ def _(COLORS, mo):
 
 
 @app.cell
-def _(mo, states):
-    state_multiselect = mo.ui.multiselect(
-        options=states,
-        value=states,
-        label="States to search",
+def _(mo):
+    ai_description = mo.ui.text_area(
+        placeholder="e.g. I've surfed a handful of times on small, gentle waves and get nervous in anything overhead",
+        label="Not sure which skill level you are? Describe your experience:",
+        full_width=True,
     )
-    state_multiselect
-    return (state_multiselect,)
+    ai_run_button = mo.ui.run_button(label="Pick my skill level with AI")
+    mo.vstack([ai_description, ai_run_button])
+    return ai_description, ai_run_button
+
+
+@app.cell
+def _(ai_description, ai_run_button, json, mo, os, requests, set_ai_skill, skill_levels):
+    mo.stop(not ai_run_button.value or len(ai_description.value.strip()) == 0)
+
+    ai_api_key = os.environ.get("OPENROUTER_API_KEY")
+    if not ai_api_key:
+        mo.output.replace(mo.md("*No `OPENROUTER_API_KEY` found — add it to `.env` to use this feature.*"))
+    else:
+        # ask the model to translate free text into one of our four skill levels, as JSON
+        ai_prompt = (
+            "A surfer wrote this description of their experience: "
+            f'"{ai_description.value}"\n\n'
+            f"Pick the ONE skill level that best matches them from this list: {list(skill_levels.keys())}.\n"
+            'Reply with only a JSON object like {"skill_level": "Beginner"}.'
+        )
+        try:
+            ai_reply = requests.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization": f"Bearer {ai_api_key}"},
+                json={
+                    "model": "deepseek/deepseek-v4.1-flash-1017",
+                    "messages": [{"role": "user", "content": ai_prompt}],
+                    "response_format": {"type": "json_object"},
+                },
+                timeout=30,
+            )
+            ai_reply.raise_for_status()
+            ai_text = ai_reply.json()["choices"][0]["message"]["content"]
+            ai_picked_skill = json.loads(ai_text).get("skill_level")
+        except (requests.RequestException, KeyError, ValueError) as ai_error:
+            mo.output.replace(mo.md(f"*AI request failed: {ai_error}*"))
+        else:
+            if ai_picked_skill not in skill_levels:
+                mo.output.replace(
+                    mo.md(f"*AI replied with an unexpected skill level ({ai_picked_skill!r}) — pick one below instead.*")
+                )
+            else:
+                set_ai_skill(ai_picked_skill)
+                mo.output.replace(mo.md(f"**AI picked: {ai_picked_skill}** — selected below. Change it anytime."))
+    return
 
 
 @app.cell
@@ -177,6 +234,17 @@ def _(COLORS, mo, skill_dropdown, skill_levels):
         """
     )
     return (chosen,)
+
+
+@app.cell
+def _(mo, states):
+    state_multiselect = mo.ui.multiselect(
+        options=states,
+        value=states,
+        label="States to search",
+    )
+    state_multiselect
+    return (state_multiselect,)
 
 
 @app.cell

@@ -23,6 +23,18 @@ The goal is to create an interactive, easy-to-use platform that combines real-ti
 
 1. Open this folder in a terminal.
 2. `uv sync`
-3. `uv run python db/make_data.py` to fetch fresh forecast data (optional, a copy is already committed in `db/data/`).
-4. `uv run python db/build.py` to build `db/database.duckdb`.
-5. `uv run marimo run <your-notebook>.py`, with the path to your notebook in place of `<your-notebook>.py`, angle brackets included.
+3. Add `OPENROUTER_API_KEY=<your key>` to a `.env` file in this folder (needed for the AI skill-level step).
+4. `uv run python db/make_data.py` to fetch fresh forecast data (optional, a copy is already committed in `db/data/`).
+5. `uv run python db/build.py` to build `db/database.duckdb`.
+6. `uv run marimo run surfap.py`
+
+## The AI step
+
+A text box lets a surfer describe their experience in their own words (e.g. "I've only surfed a
+few times on small whitewater and get nervous in anything bigger"). Clicking "Pick my skill level
+with AI" sends that text to `deepseek/deepseek-v4.1-flash-1017` through OpenRouter, asking it to
+reply with the one skill level (Beginner/Intermediate/Advanced/Expert) that best matches. The AI's
+answer pre-selects that skill level's button, which drives the SQL query's wave-height filter — so
+someone who doesn't know surf terminology still gets a skill level picked for them. The cell that
+makes this call is the one starting `def _(ai_description, ai_run_button, json, mo, os, requests, ...)`
+in `surfap.py`.
