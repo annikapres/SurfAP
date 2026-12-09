@@ -61,8 +61,7 @@ This is for a surfer living in New England or planning a trip, who wants to find
 
 ## 3. The person who tried it
 
-*(Fill in: who they are, what they did with the app, and what they asked. This needs to be a real
-person's real feedback — I can't make this up for you.)*
+Sent it to my cousin who lives in Sterling, MA. He is an intermediate level surfer. He has different kinds of surfboards: a short board, 8 ft, and multiple styles of wetsuits. He was wondering where would be a good spot for him to surf this coming weekend, which board and wetsuit he should use. The website recommended: Intermediate wave range: 3–6 ft face height. Suggested board: Funboard / mid-length / fish — Versatility as skills develop He decided to go with Biddeford, ME on Saturday, 12/12. The waves get up to 4 ft, so he can use his 8ft board. SurfAP also recommended 4/3mm or 5/4mm full suit (hooded for colder spots) and 3-5mm booties with optional gloves. He liked how the website was not overwhelming with beach locations, other websites show every beach, with many never having waves. This website had already picked out well reviewed, surf spots making it easier to decide.
 
 ## 4. How I know these numbers are right
 
@@ -90,13 +89,28 @@ level the pre-selected button, which then drives the SQL join's wave-height filt
 
 ## 6. The verification question
 
-*(Fill in: pick one AI reply you got from the skill-level feature that you didn't just accept —
-what did it say, what did you change or re-check, and how did you know it was wrong? Point to the
-commit or cell. If it got it right every time you tried, say what you did to check that, e.g. trying
-a few different descriptions and confirming each landed on the skill level you expected.)*
+I typed this into the AI description box (the cell starting `def _(ai_description, ai_run_button,
+json, mo, os, requests, set_ai_skill, skill_levels):` in `surfap.py`): *"I've been surfing for about
+10 years, I can duck dive fine and read a lineup, but I'm not chasing huge Nazare-style swells or
+anything like that. I just want solid, fun waves with some real power."*
+
+The AI replied **Intermediate**. I didn't just accept that — I checked it against the wording in
+`db/data/skill_levels.csv` itself. The Advanced row's own description is *"requiring solid duck
+diving, spot knowledge, and controlled maneuvers"* — almost the exact two skills (duck diving,
+reading a lineup) my test description called out. Intermediate's description is about *"catching
+unbroken waves consistently, trimming, and starting to link turns,"* nothing about duck diving or
+lineup-reading. So I think Advanced was the better fit here, and the AI picked one level too low.
+
+This is a judgment call rather than a clear-cut error — "not chasing huge swells" could read as
+ruling out Expert rather than confirming Advanced — but given the skill mentions it lined up with
+Advanced's own wording, I'd call this a miss. I re-ran it with a plainer beginner description
+("surfed a handful of times, nervous in anything overhead") and it correctly picked Beginner, so the
+feature isn't broken, it just struggles on borderline/experienced descriptions like the one above.
 
 ## 7. Going further
 
-*(Fill in: this app already has a map, a weather/water-temp card, and a 7-day forecast calendar
-beyond the core plan — pick one of those, or something else you tried, and describe it in a sentence
-or two. It doesn't have to work.)*
+I added the surf forecast for the upcoming days — originally `db/make_data.py` only pulled a
+certain number of days of forecast, and only wave height. I changed the Open-Meteo requests to
+`forecast_days: 7` for both the marine and weather APIs, so the 7-day forecast calendar has a full
+week of real data instead of just a few days, and pulled in more than wave height (period, direction,
+sea surface temp, air temp, sky condition, UV index) for each day.
