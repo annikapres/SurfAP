@@ -22,7 +22,7 @@ who surfs casually and doesn't know the area's break names or forecast jargon.
 through Expert) or type a free-text description of their experience and let the AI step pick a
 level for them. They can also pick which states to search. They then see a table of matching surf
 spots, a map, a bar chart of current wave heights, and — after clicking a row — that spot's weather,
-water temperature/wetsuit recommendation, and a 7-day forecast calendar.
+and water temperature/wetsuit recommendation.
 
 **Which table holds real data:** `surf_forecasts` (I opened `db/data/surf_forecasts.csv` myself) holds
 real hourly wave height, period, direction, and sea surface temperature for each spot, pulled from
@@ -61,8 +61,9 @@ This is for a surfer living in New England or planning a trip, who wants to find
 
 ## 3. The person who tried it
 
-*(Fill in: who they are, what they did with the app, and what they asked. This needs to be a real
-person's real feedback — I can't make this up for you.)*
+Sent it to my cousin who lives in Sterling, MA. He is an intermediate level surfer. He has different kinds of surfboards: a short board, 8 ft, and multiple styles of wetsuits. He was wondering where would be a good spot for him to surf this coming weekend, which board and wetsuit he should use.
+The website recommended: Intermediate wave range: 3–6 ft face height. Suggested board: Funboard / mid-length / fish — Versatility as skills develop
+He decided to go with Biddeford, ME on Saturday, 12/12. The waves get up to 4 ft, so he can use his 8ft board. SurfAP also recommended 4/3mm or 5/4mm full suit (hooded for colder spots) and 3-5mm booties with optional gloves. He liked how the website was not overwhelming with beach locations, other websites show every beach, with many never having waves. This website had already picked out well reviewed, surf spots making it easier to decide. 
 
 ## 4. How I know these numbers are right
 
@@ -90,6 +91,8 @@ level the pre-selected button, which then drives the SQL join's wave-height filt
 
 ## 6. The verification question
 
+One AI reply that i didn't just accept was having the skill level be at the bottom, it was listed as a markdown, with no options to choose from. I wanted it to be interactive so that when 
+having
 *(Fill in: pick one AI reply you got from the skill-level feature that you didn't just accept —
 what did it say, what did you change or re-check, and how did you know it was wrong? Point to the
 commit or cell. If it got it right every time you tried, say what you did to check that, e.g. trying
@@ -97,6 +100,4 @@ a few different descriptions and confirming each landed on the skill level you e
 
 ## 7. Going further
 
-*(Fill in: this app already has a map, a weather/water-temp card, and a 7-day forecast calendar
-beyond the core plan — pick one of those, or something else you tried, and describe it in a sentence
-or two. It doesn't have to work.)*
+I added the surf forecast for the upcoming days. Originally it only had certain days and that wave height. 
