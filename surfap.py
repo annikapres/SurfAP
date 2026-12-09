@@ -1,7 +1,7 @@
 import marimo
 
 __generated_with = "0.25.1"
-app = marimo.App(width="medium", app_title="Swell Scout")
+app = marimo.App(width="medium", app_title="SurfAP")
 
 
 @app.cell
@@ -17,7 +17,7 @@ def _():
 @app.cell
 def _(mo):
     mo.md("""
-    # 🌊 Swell Scout
+    # 🌊 SurfAP
     Find New England surf spots that match **your** skill level and the board you should bring.
     """)
     return
