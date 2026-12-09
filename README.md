@@ -15,7 +15,8 @@ The goal is to create an interactive, easy-to-use platform that combines real-ti
 ## Data sources
 
 - `db/data/surf_spots.csv`: 17 real New England beach/break locations (Massachusetts, Rhode Island, Connecticut, New Hampshire, Maine). Coordinates from the [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api), downloaded 12/5/2026.
-- `db/data/surf_forecasts.csv`: real hourly wave height, period, direction, and sea surface temperature forecasts for each spot, from the [Open-Meteo Marine Weather API](https://open-meteo.com/en/docs/marine-weather-api), downloaded 12/5/2026. Wave height is converted from meters to feet in `db/make_data.py`.
+- `db/data/surf_forecasts.csv`: real hourly wave height, period, direction, and sea surface temperature forecasts for each spot, from the [Open-Meteo Marine Weather API](https://open-meteo.com/en/docs/marine-weather-api), downloaded 12/9/2026. Wave height is converted from meters to feet in `db/make_data.py`.
+- `db/data/weather_forecasts.csv`: real hourly air temperature, weather code (sunny/cloudy/rainy/etc.), and UV index for each spot, from the [Open-Meteo Weather Forecast API](https://open-meteo.com/en/docs/api), downloaded 12/9/2026.
 - `db/data/skill_levels.csv`: reference table of the four skill levels (Beginner, Intermediate, Advanced, Expert), their wave face-height range in feet, and the recommended board for each. Written by hand from the assignment's surfer-skill guidelines, not loaded from an API.
 
 ## How to use it

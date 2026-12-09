@@ -34,6 +34,13 @@ def _():
 def _(COLORS, mo):
     mo.Html(
         f"""
+        <style>
+        .jump-to-surfboard-info {{
+            display:inline-block; margin-top:14px; padding:8px 14px; border:none;
+            border-radius:999px; background:{COLORS["text"]}; color:{COLORS["cream"]};
+            font-size:14px; cursor:pointer;
+        }}
+        </style>
         <div style="background: linear-gradient(135deg, {COLORS["sage"]} 0%, {COLORS["olive"]} 100%);
                     border-radius: 24px; padding: 28px 32px; margin-bottom: 4px;">
             <h1 style="margin:0; color:{COLORS["text"]};">🌊 SurfAP</h1>
@@ -41,6 +48,9 @@ def _(COLORS, mo):
                 Find New England surf spots that match <b>your</b> skill level —
                 real forecasts, board picks, and a map of where to go.
             </p>
+            <a href="#surfboard-info" class="jump-to-surfboard-info">
+                📋 Jump to Surfboard Info
+            </a>
         </div>
         """
     )
@@ -137,6 +147,7 @@ def _(COLORS, mo):
             border-color: {COLORS["text"]};
         }}
         </style>
+        <h2 style="color:{COLORS["text"]}; font-size:28px; margin-bottom:4px;">Choose your surfing level:</h2>
         <div id="skill-cards">{skill_dropdown}</div>
         """
     )
@@ -267,12 +278,21 @@ def _(all_spots, go, mo, table_rows):
     )
     map_fig.update_layout(
         map=dict(style="open-street-map", center=dict(lat=42.4, lon=-71.0), zoom=6.2),
-        margin=dict(l=0, r=0, t=40, b=0),
+        margin=dict(l=0, r=0, t=40, b=70),
         height=480,
         title="New England surf spots",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02),
+        # push the legend down into the bottom margin, past the map's own attribution text
+        legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="left", x=0),
     )
-    mo.ui.plotly(map_fig)
+    # extra bottom margin so the legend strip doesn't overlap the chart that follows
+    mo.Html(f"<div style='margin-bottom:32px;'>{mo.ui.plotly(map_fig)}</div>")
+    return
+
+
+@app.cell
+def _(mo, spots_table):
+    if len(spots_table.value) == 0:
+        mo.output.replace(mo.md("*Click a row in the table below to see its weather and 7-day forecast calendar.*"))
     return
 
 
@@ -296,11 +316,104 @@ def _(COLORS, alt, mo, pl, table_rows):
 
 
 @app.cell
+def _(COLORS, con, datetime, mo, spots_table, table_rows):
+    # WMO weather codes grouped into a simple label + icon (https://open-meteo.com/en/docs#weathervariables)
+    WEATHER_ICONS = {
+        0: ("Sunny", "\u2600\ufe0f"),
+        1: ("Mostly sunny", "\U0001F324\ufe0f"),
+        2: ("Partly cloudy", "\u26c5"),
+        3: ("Cloudy", "\u2601\ufe0f"),
+        45: ("Foggy", "\U0001F32B\ufe0f"),
+        48: ("Foggy", "\U0001F32B\ufe0f"),
+    }
+    for _code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+        WEATHER_ICONS[_code] = ("Rainy", "\U0001F327\ufe0f")
+    for _code in (71, 73, 75, 77, 85, 86):
+        WEATHER_ICONS[_code] = ("Snowy", "\U0001F328\ufe0f")
+    for _code in (95, 96, 99):
+        WEATHER_ICONS[_code] = ("Stormy", "\u26c8\ufe0f")
+
+    if len(spots_table.value) == 0:
+        mo.output.replace(mo.md(""))
+    else:
+        weather_spot_id = spots_table.value[0]["spot_id"]
+        weather_name = spots_table.value[0]["name"]
+
+        weather_rows = con.execute(
+            "SELECT time, air_temp_f, weather_code, uv_index FROM weather_forecasts "
+            "WHERE spot_id = ? ORDER BY time",
+            [weather_spot_id],
+        ).fetchall()
+
+        weather_today = datetime.date.today()
+        now_hour = datetime.datetime.now().hour
+
+        current_temp = None
+        current_code = None
+        uv_high = None
+        for w_time, w_temp, w_code, w_uv in weather_rows:
+            if w_time.date() != weather_today:
+                continue
+            if uv_high is None or (w_uv is not None and w_uv > uv_high):
+                uv_high = w_uv
+            # fall back to the day's first hour, then lock onto the hour matching right now
+            if current_temp is None or w_time.hour == now_hour:
+                current_temp = w_temp
+                current_code = w_code
+
+        label, icon = WEATHER_ICONS.get(current_code, ("Unknown", "\u2753"))
+        uv_display = "n/a" if uv_high is None else round(uv_high, 1)
+        temp_display = "n/a" if current_temp is None else round(current_temp)
+
+        # water temp and wetsuit come from the row already matched for this spot
+        water_row = next(_r for _r in table_rows if _r["spot_id"] == weather_spot_id)
+        water_temp_f = water_row["sea_surface_temp_c"] * 9 / 5 + 32
+        wetsuit_type = water_row["wetsuit_type"]
+        wetsuit_notes = water_row["wetsuit_notes"]
+
+        mo.output.replace(
+            mo.Html(
+                f"""
+                <div style="display:flex; gap:16px; flex-wrap:wrap;">
+                    <div style="border:2px solid {COLORS['text']}; border-radius:16px; padding:14px 18px;
+                                margin:8px 0; max-width:260px; background:{COLORS['cream']};">
+                        <div style="font-size:12px; letter-spacing:1px; color:{COLORS['text']}; text-transform:uppercase;">
+                            Weather \u2014 {weather_name}
+                        </div>
+                        <div style="display:flex; align-items:center; gap:10px; margin:8px 0;">
+                            <span style="font-size:28px;">{icon}</span>
+                            <span style="font-size:28px; font-weight:700; color:{COLORS['text']};">{temp_display}\u00b0F</span>
+                        </div>
+                        <div style="font-size:14px; color:{COLORS['text']};">{label}</div>
+                        <div style="font-size:13px; color:{COLORS['text']}; margin-top:6px;">
+                            UV index high today: <b>{uv_display}</b>
+                        </div>
+                    </div>
+                    <div style="border:2px solid {COLORS['text']}; border-radius:16px; padding:14px 18px;
+                                margin:8px 0; max-width:260px; background:{COLORS['cream']};">
+                        <div style="font-size:12px; letter-spacing:1px; color:{COLORS['text']}; text-transform:uppercase;">
+                            Water temperature
+                        </div>
+                        <div style="display:flex; align-items:center; gap:10px; margin:8px 0;">
+                            <span style="font-size:28px;">\U0001F4A7</span>
+                            <span style="font-size:28px; font-weight:700; color:{COLORS['text']};">{round(water_temp_f)}\u00b0F</span>
+                        </div>
+                        <div style="font-size:14px; color:{COLORS['text']};">{wetsuit_type}</div>
+                        <div style="font-size:12px; color:{COLORS['text']}; margin-top:6px;">{wetsuit_notes}</div>
+                    </div>
+                </div>
+                """
+            )
+        )
+    return
+
+
+@app.cell
 def _(COLORS, chosen, con, datetime, mo, skill_dropdown, spots_table):
     WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
     if len(spots_table.value) == 0:
-        mo.output.replace(mo.md("*Click a row above to see its 7-day forecast calendar.*"))
+        mo.output.replace(mo.md(""))
     else:
         selected_spot_id = spots_table.value[0]["spot_id"]
         selected_name = spots_table.value[0]["name"]
@@ -418,6 +531,47 @@ def _(COLORS, chosen, con, datetime, mo, skill_dropdown, spots_table):
                 """
             )
         )
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    ## Surfboard Info
+
+    **Types of boards**
+
+    - Shortboard (5'6"–6'4"): agile, for experienced surfers, quick turns and airs.
+    - Longboard (9'+): stable, easy paddling — great for beginners or classic style.
+    - Fish: short and wide, floaty and maneuverable in small waves.
+    - Funboard/midlength (7'–8'6"): blends short- and longboard traits, wide range of riders.
+    - Gun: long and narrow, built for big-wave conditions.
+
+    **Sizing by skill level**
+
+    - Beginner: board ~3 ft taller than you, high volume (50+ L) for stability.
+    - Intermediate: size down to near your own height.
+    - Advanced: several inches shorter than you, less volume for sharper turns.
+
+    **Best board by skill level**
+
+    - Beginner: longboard or funboard.
+    - Intermediate: shorter funboard or fish.
+    - Advanced: shortboard, performance fish, or gun — depends on style and local waves.
+
+    **Best board by goal**
+
+    - Casual riding: midlength or longboard.
+    - Progression/performance: shortboard.
+    - Versatility: fish or hybrid.
+
+    **Materials**
+
+    - PU: traditional, lively feel, easy to repair.
+    - Epoxy/EPS: lighter, more buoyant, more durable, pricier.
+    - Soft-top: safe, durable, affordable — good for beginners.
+    - Eco-friendly: some brands use recycled or plant-based materials.
+    """)
     return
 
 

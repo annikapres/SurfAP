@@ -34,7 +34,12 @@ def main() -> None:
         SELECT * FROM read_csv_auto('{DATA_DIR / "wetsuit_guide.csv"}')
     """)
 
-    for table in ("surf_spots", "skill_levels", "surf_forecasts", "wetsuit_guide"):
+    con.execute(f"""
+        CREATE TABLE weather_forecasts AS
+        SELECT * FROM read_csv_auto('{DATA_DIR / "weather_forecasts.csv"}')
+    """)
+
+    for table in ("surf_spots", "skill_levels", "surf_forecasts", "wetsuit_guide", "weather_forecasts"):
         count = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
         print(f"{table}: {count} rows")
 
