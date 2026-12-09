@@ -93,9 +93,12 @@ def _(chosen, con, state_multiselect):
         placeholders = ", ".join("?" for _ in state_multiselect.value)
         query = f"""
             SELECT s.spot_id, s.name, s.state, s.break_type,
-                   f.time, f.wave_height_ft, f.wave_period_s, f.sea_surface_temp_c
+                   f.time, f.wave_height_ft, f.wave_period_s, f.sea_surface_temp_c,
+                   w.wetsuit_type, w.notes
             FROM surf_spots s
             JOIN surf_forecasts f ON s.spot_id = f.spot_id
+            JOIN wetsuit_guide w
+                ON f.sea_surface_temp_c BETWEEN w.min_temp_c AND w.max_temp_c
             WHERE f.wave_height_ft BETWEEN ? AND ?
               AND s.state IN ({placeholders})
             QUALIFY row_number() OVER (PARTITION BY s.spot_id ORDER BY f.time) = 1
@@ -122,6 +125,8 @@ def _(matches, mo):
                 "wave_height_ft": _row[5],
                 "wave_period_s": _row[6],
                 "sea_surface_temp_c": _row[7],
+                "wetsuit_type": _row[8],
+                "wetsuit_notes": _row[9],
             }
         )
 
