@@ -416,6 +416,23 @@ def _(COLORS, alt, mo, pl, table_rows):
 
 
 @app.cell
+def _(COLORS, mo, spots_table, table_rows):
+    if len(spots_table.value) == 0:
+        mo.output.replace(mo.md(""))
+    else:
+        _spot_id = spots_table.value[0]["spot_id"]
+        _row = next(_r for _r in table_rows if _r["spot_id"] == _spot_id)
+        # same heading size as "Choose your surfing level:"
+        mo.output.replace(
+            mo.Html(
+                f'<h2 style="color:{COLORS["text"]}; font-size:28px; margin-bottom:4px;">'
+                f'Forecast for {_row["name"]}, {_row["state"]}</h2>'
+            )
+        )
+    return
+
+
+@app.cell
 def _(COLORS, con, datetime, mo, spots_table, table_rows):
     # WMO weather codes grouped into a simple label + icon (https://open-meteo.com/en/docs#weathervariables)
     WEATHER_ICONS = {
