@@ -48,9 +48,9 @@ def _(COLORS, mo):
             font-size:14px; cursor:pointer;
         }}
         </style>
-        <div style="background: {COLORS["sage"]};
+        <div style="background: {COLORS["tan"]};
                     border-radius: 24px; padding: 28px 32px; margin-bottom: 4px;">
-            <h1 style="margin:0; color:{COLORS["text"]};">🌊 SurfAP</h1>
+            <h1 style="margin:0; color:{COLORS["text"]};">SurfAP</h1>
             <p style="margin:8px 0 0; color:{COLORS["text"]}; font-size:16px; max-width: 640px;">
                 Find New England surf spots that match <b>your</b> skill level — real forecasts, board picks, and a map of where to go.
             </p>
@@ -226,7 +226,7 @@ def _(COLORS, mo, skill_dropdown, skill_levels):
     chosen = skill_levels[skill_dropdown.value]
     mo.Html(
         f"""
-        <div style="background:{COLORS["rose"]}; border-radius:16px; padding:16px 20px; color:{COLORS["text"]};">
+        <div style="background:{COLORS["sage"]}; border-radius:16px; padding:16px 20px; color:{COLORS["text"]};">
             <b>{skill_dropdown.value}</b> wave range: {chosen["min_face_ft"]}–{chosen["max_face_ft"]} ft face height.<br>
             Suggested board: <b>{chosen["suggested_board"]}</b> — {chosen["board_reason"]}
         </div>
