@@ -274,7 +274,7 @@ def _(chosen, con, state_multiselect):
 
 
 @app.cell
-def _(matches, mo):
+def _(COLORS, matches, mo):
     table_rows = []
     for _row in matches:
         table_rows.append(
@@ -297,7 +297,13 @@ def _(matches, mo):
         selection="single",
         label="Matching surf spots (click a row for its 7-day forecast calendar)",
     )
-    spots_table
+    # same heading size as "Choose your surfing level:", shown above the table
+    mo.vstack(
+        [
+            mo.Html(f'<h2 style="color:{COLORS["text"]}; font-size:28px; margin-bottom:4px;">Select a surf spot to see the forecast:</h2>'),
+            spots_table,
+        ]
+    )
     return spots_table, table_rows
 
 
