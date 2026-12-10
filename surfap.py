@@ -48,7 +48,7 @@ def _(COLORS, mo):
             font-size:14px; cursor:pointer;
         }}
         </style>
-        <div style="background: linear-gradient(135deg, {COLORS["sage"]} 0%, {COLORS["olive"]} 100%);
+        <div style="background: {COLORS["sage"]};
                     border-radius: 24px; padding: 28px 32px; margin-bottom: 4px;">
             <h1 style="margin:0; color:{COLORS["text"]};">🌊 SurfAP</h1>
             <p style="margin:8px 0 0; color:{COLORS["text"]}; font-size:16px; max-width: 640px;">
