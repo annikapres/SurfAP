@@ -399,11 +399,11 @@ def _(COLORS, alt, mo, pl, table_rows):
             alt.Chart(pl.DataFrame(table_rows))
             .mark_bar(color=COLORS["tan"])
             .encode(
-                x=alt.X("name:N", sort="-y", title="Surf spot"),
-                y=alt.Y("wave_height_ft:Q", title="Current wave height (ft)"),
+                x=alt.X("name:N", sort="-y", title="Surf Spot"),
+                y=alt.Y("wave_height_ft:Q", title="Current Wave Height (ft)"),
                 tooltip=["name", "state", "wave_height_ft", "wave_period_s"],
             )
-            .properties(title="Current wave height by spot")
+            .properties(title="Current Wave Height by Spot")
         )
         mo.output.replace(mo.ui.altair_chart(bar))
     return
