@@ -433,7 +433,7 @@ def _(COLORS, mo, spots_table, table_rows):
 
 
 @app.cell
-def _(COLORS, con, datetime, mo, spots_table, table_rows):
+def _(COLORS, con, datetime, mo, requests, spots_table, table_rows):
     # WMO weather codes grouped into a simple label + icon (https://open-meteo.com/en/docs#weathervariables)
     WEATHER_ICONS = {
         0: ("Sunny", "\u2600\ufe0f"),
@@ -450,37 +450,63 @@ def _(COLORS, con, datetime, mo, spots_table, table_rows):
     for _code in (95, 96, 99):
         WEATHER_ICONS[_code] = ("Stormy", "\u26c8\ufe0f")
 
+    WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+
     if len(spots_table.value) == 0:
         mo.output.replace(mo.md(""))
     else:
         weather_spot_id = spots_table.value[0]["spot_id"]
         weather_name = spots_table.value[0]["name"]
 
-        weather_rows = con.execute(
-            "SELECT time, air_temp_f, weather_code, uv_index FROM weather_forecasts "
-            "WHERE spot_id = ? ORDER BY time",
+        weather_lat, weather_lon = con.execute(
+            "SELECT latitude, longitude FROM surf_spots WHERE spot_id = ?",
             [weather_spot_id],
-        ).fetchall()
+        ).fetchone()
 
         weather_today = datetime.date.today()
         now_hour = datetime.datetime.now().hour
 
+        weather_error = None
         current_temp = None
         current_code = None
         uv_high = None
-        for w_time, w_temp, w_code, w_uv in weather_rows:
-            if w_time.date() != weather_today:
-                continue
-            if uv_high is None or (w_uv is not None and w_uv > uv_high):
-                uv_high = w_uv
-            # fall back to the day's first hour, then lock onto the hour matching right now
-            if current_temp is None or w_time.hour == now_hour:
-                current_temp = w_temp
-                current_code = w_code
+        try:
+            # live call (not the committed CSV) so "today" always has data, no matter when the page loads
+            weather_response = requests.get(
+                WEATHER_URL,
+                params={
+                    "latitude": weather_lat,
+                    "longitude": weather_lon,
+                    "hourly": "temperature_2m,weather_code,uv_index",
+                    "temperature_unit": "fahrenheit",
+                    "forecast_days": 1,
+                    "timezone": "America/New_York",
+                },
+                timeout=30,
+            )
+            weather_response.raise_for_status()
+            w_hourly = weather_response.json()["hourly"]
+
+            for w_i, w_time_str in enumerate(w_hourly["time"]):
+                w_time = datetime.datetime.fromisoformat(w_time_str)
+                if w_time.date() != weather_today:
+                    continue
+                w_uv = w_hourly["uv_index"][w_i]
+                if uv_high is None or (w_uv is not None and w_uv > uv_high):
+                    uv_high = w_uv
+                # fall back to the day's first hour, then lock onto the hour matching right now
+                if current_temp is None or w_time.hour == now_hour:
+                    current_temp = w_hourly["temperature_2m"][w_i]
+                    current_code = w_hourly["weather_code"][w_i]
+        except (requests.RequestException, KeyError, ValueError) as weather_fetch_error:
+            weather_error = str(weather_fetch_error)
 
         label, icon = WEATHER_ICONS.get(current_code, ("Unknown", "\u2753"))
         uv_display = "n/a" if uv_high is None else round(uv_high, 1)
         temp_display = "n/a" if current_temp is None else round(current_temp)
+        if weather_error:
+            label = "Unavailable"
+            icon = "\u26a0\ufe0f"
 
         # water temp and wetsuit come from the row already matched for this spot
         water_row = next(_r for _r in table_rows if _r["spot_id"] == weather_spot_id)
@@ -526,8 +552,10 @@ def _(COLORS, con, datetime, mo, spots_table, table_rows):
 
 
 @app.cell
-def _(COLORS, chosen, con, datetime, mo, skill_dropdown, spots_table):
+def _(COLORS, chosen, con, datetime, mo, requests, skill_dropdown, spots_table):
     WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
+    METERS_TO_FEET = 3.28084
 
     if len(spots_table.value) == 0:
         mo.output.replace(mo.md(""))
@@ -535,27 +563,52 @@ def _(COLORS, chosen, con, datetime, mo, skill_dropdown, spots_table):
         selected_spot_id = spots_table.value[0]["spot_id"]
         selected_name = spots_table.value[0]["name"]
 
-        cal_rows = con.execute(
-            "SELECT time, wave_height_ft, wave_direction_deg FROM surf_forecasts WHERE spot_id = ? ORDER BY time",
+        spot_lat, spot_lon = con.execute(
+            "SELECT latitude, longitude FROM surf_spots WHERE spot_id = ?",
             [selected_spot_id],
-        ).fetchall()
+        ).fetchone()
 
-        # group the hourly rows into one dict of hour -> (height, direction) per calendar day
+        marine_error = None
         days_dict = {}
         day_order = []
-        for cal_row in cal_rows:
-            day_key = cal_row[0].date()
-            if day_key not in days_dict:
-                days_dict[day_key] = {}
-                day_order.append(day_key)
-            days_dict[day_key][cal_row[0].hour] = (cal_row[1], cal_row[2])
+        try:
+            # live call (not the committed CSV) so the calendar always starts from today, not a fixed fetch date
+            marine_response = requests.get(
+                MARINE_URL,
+                params={
+                    "latitude": spot_lat,
+                    "longitude": spot_lon,
+                    "hourly": "wave_height,wave_direction",
+                    "forecast_days": 7,
+                    "timezone": "America/New_York",
+                },
+                timeout=30,
+            )
+            marine_response.raise_for_status()
+            hourly = marine_response.json()["hourly"]
+
+            # group the hourly rows into one dict of hour -> (height_ft, direction) per calendar day
+            for cal_i, cal_time_str in enumerate(hourly["time"]):
+                cal_time = datetime.datetime.fromisoformat(cal_time_str)
+                day_key = cal_time.date()
+                if day_key not in days_dict:
+                    days_dict[day_key] = {}
+                    day_order.append(day_key)
+                height_m = hourly["wave_height"][cal_i]
+                height_ft = None if height_m is None else height_m * METERS_TO_FEET
+                days_dict[day_key][cal_time.hour] = (height_ft, hourly["wave_direction"][cal_i])
+        except (requests.RequestException, KeyError, ValueError) as marine_fetch_error:
+            marine_error = str(marine_fetch_error)
 
         today = datetime.date.today()
         min_face = chosen["min_face_ft"]
         max_face = chosen["max_face_ft"]
 
+        # drop any day that's already passed, so "Today" is always the first card
+        day_order = [day_key for day_key in day_order if day_key >= today]
+
         day_cards_html = ""
-        for day_key in day_order:
+        for day_key in [] if marine_error else day_order:
             day_hours = days_dict[day_key]
 
             heights = []
@@ -633,21 +686,24 @@ def _(COLORS, chosen, con, datetime, mo, skill_dropdown, spots_table):
             </div>
             """
 
-        mo.output.replace(
-            mo.Html(
-                f"""
-                <h3 style="color:{COLORS['text']};">7-day forecast — {selected_name}</h3>
-                <p style="font-size:12px; color:{COLORS['text']};">
-                    Dots show each 3-hour block's wave height vs. your {skill_dropdown.value} range
-                    (<span style="color:#4CAF50;">green</span> = in range,
-                    <span style="color:#FFD93D;">yellow</span> = bigger,
-                    <span style="color:#FF9F40;">orange</span> = a little small,
-                    <span style="color:#E85D75;">red</span> = too small).
-                </p>
-                <div style="display:flex; overflow-x:auto; padding-bottom:8px;">{day_cards_html}</div>
-                """
+        if marine_error:
+            mo.output.replace(mo.md(f"⚠️ Couldn't load the live forecast for {selected_name}: {marine_error}"))
+        else:
+            mo.output.replace(
+                mo.Html(
+                    f"""
+                    <h3 style="color:{COLORS['text']};">7-day forecast — {selected_name}</h3>
+                    <p style="font-size:12px; color:{COLORS['text']};">
+                        Dots show each 3-hour block's wave height vs. your {skill_dropdown.value} range
+                        (<span style="color:#4CAF50;">green</span> = in range,
+                        <span style="color:#FFD93D;">yellow</span> = bigger,
+                        <span style="color:#FF9F40;">orange</span> = a little small,
+                        <span style="color:#E85D75;">red</span> = too small).
+                    </p>
+                    <div style="display:flex; overflow-x:auto; padding-bottom:8px;">{day_cards_html}</div>
+                    """
+                )
             )
-        )
     return
 
 
