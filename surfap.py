@@ -116,6 +116,75 @@ def _(con):
 
 
 @app.cell
+def _(all_spots, con, datetime, pl, requests):
+    LIVE_MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
+    METERS_TO_FEET_LIVE = 3.28084
+
+    live_fetch_error = None
+    live_rows = []
+    try:
+        # one batched request for every spot's current hour (not the committed CSV),
+        # so "current wave height" always reflects right now instead of a fixed fetch date
+        live_response = requests.get(
+            LIVE_MARINE_URL,
+            params={
+                "latitude": ",".join(str(_s["latitude"]) for _s in all_spots),
+                "longitude": ",".join(str(_s["longitude"]) for _s in all_spots),
+                "hourly": "wave_height,wave_period,wave_direction,sea_surface_temperature",
+                "forecast_days": 1,
+                "timezone": "America/New_York",
+            },
+            timeout=30,
+        )
+        live_response.raise_for_status()
+        live_results = live_response.json()
+        _now_hour = datetime.datetime.now().hour
+
+        for _spot, _result in zip(all_spots, live_results):
+            _hourly = _result["hourly"]
+            # fall back to the first hour, then lock onto the hour matching right now
+            _pick_i = 0
+            for _i, _t in enumerate(_hourly["time"]):
+                if datetime.datetime.fromisoformat(_t).hour == _now_hour:
+                    _pick_i = _i
+                    break
+            _height_m = _hourly["wave_height"][_pick_i]
+            live_rows.append(
+                {
+                    "spot_id": _spot["spot_id"],
+                    "time": _hourly["time"][_pick_i],
+                    "wave_height_ft": None if _height_m is None else round(_height_m * METERS_TO_FEET_LIVE, 2),
+                    "wave_period_s": _hourly["wave_period"][_pick_i],
+                    "wave_direction_deg": _hourly["wave_direction"][_pick_i],
+                    "sea_surface_temp_c": _hourly["sea_surface_temperature"][_pick_i],
+                }
+            )
+    except (requests.RequestException, KeyError, ValueError, IndexError) as _live_error:
+        live_fetch_error = str(_live_error)
+
+    live_forecasts_df = pl.DataFrame(
+        live_rows,
+        schema={
+            "spot_id": pl.Int64,
+            "time": pl.Utf8,
+            "wave_height_ft": pl.Float64,
+            "wave_period_s": pl.Float64,
+            "wave_direction_deg": pl.Float64,
+            "sea_surface_temp_c": pl.Float64,
+        },
+    )
+    _ = con.register("live_forecasts", live_forecasts_df)
+    return live_fetch_error, live_forecasts_df
+
+
+@app.cell
+def _(live_fetch_error, mo):
+    if live_fetch_error:
+        mo.output.replace(mo.md(f"⚠️ **Couldn't load live wave data:** {live_fetch_error}. Try reloading the page."))
+    return
+
+
+@app.cell
 def _(mo):
     # shared state so the AI step and the skill-level buttons can both set the chosen skill
     get_ai_skill, set_ai_skill = mo.state(None)
@@ -247,7 +316,10 @@ def _(mo, states):
 
 
 @app.cell
-def _(chosen, con, state_multiselect):
+def _(chosen, con, live_forecasts_df, state_multiselect):
+    # live_forecasts_df as an argument (unused directly) forces this cell to run after the live fetch
+    _ = live_forecasts_df
+
     if len(state_multiselect.value) == 0:
         matches = []
     else:
@@ -258,12 +330,11 @@ def _(chosen, con, state_multiselect):
                    f.time, f.wave_height_ft, f.wave_period_s, f.sea_surface_temp_c,
                    w.wetsuit_type, w.notes
             FROM surf_spots s
-            JOIN surf_forecasts f ON s.spot_id = f.spot_id
+            JOIN live_forecasts f ON s.spot_id = f.spot_id
             JOIN wetsuit_guide w
                 ON f.sea_surface_temp_c BETWEEN w.min_temp_c AND w.max_temp_c
             WHERE f.wave_height_ft BETWEEN ? AND ?
               AND s.state IN ({placeholders})
-            QUALIFY row_number() OVER (PARTITION BY s.spot_id ORDER BY f.time) = 1
             ORDER BY f.wave_height_ft DESC
         """
         params = [chosen["min_face_ft"], chosen["max_face_ft"]]
@@ -316,10 +387,10 @@ def _(mo, table_rows):
 
 
 @app.cell
-def _(chosen, con, mo, pl, state_multiselect, table_rows):
+def _(chosen, con, live_forecasts_df, mo, pl, state_multiselect, table_rows):
     # recompute the matching-spot count in polars, as a check against the SQL query above
     _spots_df = con.execute("SELECT spot_id, state FROM surf_spots").pl()
-    _forecasts_df = con.execute("SELECT spot_id, wave_height_ft, sea_surface_temp_c FROM surf_forecasts").pl()
+    _forecasts_df = live_forecasts_df.select("spot_id", "wave_height_ft", "sea_surface_temp_c")
     _wetsuit_df = con.execute("SELECT min_temp_c, max_temp_c FROM wetsuit_guide").pl()
 
     _joined = _forecasts_df.join(_spots_df, on="spot_id")
