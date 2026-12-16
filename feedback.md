@@ -1,0 +1,1 @@
+My current forecast was connected to a csv, so it was not live updating to the current date. It was saying N/A for the weather temperature, and was not showing the future week. They liked how the AI agent worked to see which level they were when they explained which level they were and their experience. 

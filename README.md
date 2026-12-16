@@ -24,16 +24,19 @@ level for them. They can also pick which states to search. They then see a table
 spots, a map, a bar chart of current wave heights, and — after clicking a row — that spot's weather,
 and water temperature/wetsuit recommendation.
 
-**Which table holds real data:** `surf_forecasts` (I opened `db/data/surf_forecasts.csv` myself) holds
-real hourly wave height, period, direction, and sea surface temperature for each spot, pulled from
-the [Open-Meteo Marine Weather API](https://open-meteo.com/en/docs/marine-weather-api). `surf_spots`
-and `weather_forecasts` are also real data (see Data sources below); only `skill_levels` and
-`wetsuit_guide` are reference tables I wrote by hand.
+**Which data is real:** `surf_spots`, `skill_levels`, and `wetsuit_guide` are tables in
+`db/database.duckdb` (`skill_levels` and `wetsuit_guide` are reference tables I wrote by hand;
+`surf_spots` is real location data — see Data sources below). Wave height, wave period, wave
+direction, sea surface temperature, air temperature, sky condition, and UV index are **not** read
+from a stored table — they're fetched live from Open-Meteo every time the app runs, so the numbers
+are always for right now, not a one-time download. (`db/data/surf_forecasts.csv` and
+`weather_forecasts.csv` are an older snapshot, no longer used by the live app — see Data sources.)
 
-**Which tables the answer comes from:** the main query joins three tables — `surf_spots` (name,
-state, coordinates), `surf_forecasts` (wave height, period, water temp), and `wetsuit_guide`
-(recommended wetsuit for that water temperature) — connecting `surf_spots` to `surf_forecasts` on
-`spot_id`, and `surf_forecasts` to `wetsuit_guide` on a `sea_surface_temp_c BETWEEN` range match.
+**Which tables the answer comes from:** the main query joins three things — `surf_spots` (name,
+state, coordinates), `live_forecasts` (a live-fetched view of wave height, period, water temp — not
+a stored table), and `wetsuit_guide` (recommended wetsuit for that water temperature) — connecting
+`surf_spots` to `live_forecasts` on `spot_id`, and `live_forecasts` to `wetsuit_guide` on a
+`sea_surface_temp_c BETWEEN` range match.
 
 **What the AI step does:** it reads the surfer's free-text description and returns the one skill
 level that best fits, so someone who doesn't know surf terms still gets routed to the right
@@ -41,10 +44,11 @@ wave-height filter instead of having to guess a label themselves.
 
 ## Data sources
 
-- `db/data/surf_spots.csv`: 17 real New England beach/break locations (Massachusetts, Rhode Island, Connecticut, New Hampshire, Maine). Coordinates from the [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api), downloaded 12/5/2026.
-- `db/data/surf_forecasts.csv`: real hourly wave height, period, direction, and sea surface temperature forecasts for each spot, from the [Open-Meteo Marine Weather API](https://open-meteo.com/en/docs/marine-weather-api), downloaded 12/9/2026. Wave height is converted from meters to feet in `db/make_data.py`.
-- `db/data/weather_forecasts.csv`: real hourly air temperature, weather code (sunny/cloudy/rainy/etc.), and UV index for each spot, from the [Open-Meteo Weather Forecast API](https://open-meteo.com/en/docs/api), downloaded 12/9/2026.
+- `db/data/surf_spots.csv`: 17 real New England beach/break locations (Massachusetts, Rhode Island, Connecticut, New Hampshire, Maine). Coordinates from the [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api), downloaded 12/5/2026. Loaded into the `surf_spots` table and used by the app both for the map and to look up each spot's coordinates before a live forecast fetch.
 - `db/data/skill_levels.csv`: reference table of the four skill levels (Beginner, Intermediate, Advanced, Expert), their wave face-height range in feet, and the recommended board for each. Written by hand from the assignment's surfer-skill guidelines, not loaded from an API.
+- `db/data/wetsuit_guide.csv`: reference table matching sea surface temperature ranges to a wetsuit recommendation. Written by hand.
+- **Live data (not stored in a CSV or table):** every time the app runs, it calls the [Open-Meteo Marine Weather API](https://open-meteo.com/en/docs/marine-weather-api) and the [Open-Meteo Weather Forecast API](https://open-meteo.com/en/docs/api) directly for each spot's current wave height, wave period, wave direction, sea surface temperature, air temperature, sky condition, and UV index, plus the next 7 days for the forecast calendar. This is why the numbers you see always match today's real conditions, no matter when you open the site.
+- `db/data/surf_forecasts.csv` and `db/data/weather_forecasts.csv`: an earlier one-time download (12/9/2026) of the same Open-Meteo fields, fetched by `db/make_data.py`. The app no longer reads these — they're kept as a record of the original static-data approach before I switched the app to live fetching (see "Going further" below).
 
 ## 2. How to use it
 
@@ -53,9 +57,13 @@ Live product: https://surfap.onrender.com/ *(walkthrough video: add link here wh
 1. Open this folder in a terminal.
 2. `uv sync`
 3. Add `OPENROUTER_API_KEY=<your key>` to a `.env` file in this folder (needed for the AI skill-level step).
-4. `uv run python db/make_data.py` to fetch fresh forecast data (optional, a copy is already committed in `db/data/`).
-5. `uv run python db/build.py` to build `db/database.duckdb`.
-6. `uv run marimo run surfap.py`
+4. `uv run python db/build.py` to build `db/database.duckdb` from `surf_spots.csv`, `skill_levels.csv`, and `wetsuit_guide.csv` (the three reference tables; wave/weather data is fetched live, not from a CSV).
+5. `uv run marimo run surfap.py`
+
+Needs an internet connection every time it runs — the wave height, wave period, water temperature,
+air temperature, and UV index you see are fetched live from Open-Meteo on each page load (all
+spots at once) and again for the 7-day calendar/weather card when you click a spot, not read from a
+fixed file. (`db/make_data.py` still exists and can be re-run to refresh the old `db/data/surf_forecasts.csv`/`weather_forecasts.csv` snapshot, but the live app itself no longer reads those files.)
 
 This is for a surfer living in New England or planning a trip, who wants to find a spot matching their skill level and see the current conditions, without having to know specific break names or forecast jargon themselves. 
 
@@ -66,18 +74,23 @@ Sent it to my cousin who lives in Sterling, MA. He is an intermediate level surf
 ## 4. How I know these numbers are right
 
 The number of matching spots shown above the map (from the SQL join) is recomputed independently in
-polars, in the cell right below it in `surfap.py` (the one starting `def _(chosen, con, mo, pl,
-state_multiselect, table_rows):`). It re-joins `surf_forecasts` to `surf_spots` and `wetsuit_guide`
-using the same skill-level and state filters, counts the distinct matching spots with polars instead
-of SQL, and prints both counts side by side with a ✅/⚠️ so you can see at a glance whether they
-agree. Running that cell with the default Beginner/all-states selection shows **13 = 13**.
+polars, in the cell right below it in `surfap.py` (the one starting `def _(chosen, con,
+live_forecasts_df, mo, pl, state_multiselect, table_rows):`). It re-joins the same live-fetched
+wave/temperature data to `surf_spots` and `wetsuit_guide` using the same skill-level and state
+filters, counts the distinct matching spots with polars instead of SQL, and prints both counts side
+by side with a ✅/⚠️ so you can see at a glance whether they agree. Because the underlying data is
+live, this count changes as conditions change — running it with the default Beginner/all-states
+selection currently shows both counts agreeing (check the ✅ under the map on the live site).
 
 ## 5. My SQL join and my AI step
 
-**The SQL join** — in the cell starting `def _(chosen, con, state_multiselect):` in `surfap.py`:
-it joins `surf_spots` to `surf_forecasts` on `spot_id` (to get each spot's current wave height), then
-joins the result to `wetsuit_guide` by matching `sea_surface_temp_c` into a `BETWEEN min_temp_c AND
-max_temp_c` range (to attach the right wetsuit recommendation for that water temperature). The
+**The SQL join** — in the cell starting `def _(chosen, con, live_forecasts_df, state_multiselect):`
+in `surfap.py`: it joins `surf_spots` to `live_forecasts` on `spot_id` (to get each spot's current
+wave height), then joins the result to `wetsuit_guide` by matching `sea_surface_temp_c` into a
+`BETWEEN min_temp_c AND max_temp_c` range (to attach the right wetsuit recommendation for that water
+temperature). `live_forecasts` isn't a stored table — it's a polars DataFrame built one cell earlier
+(`def _(all_spots, con, datetime, pl, requests):`) from a single live Open-Meteo request for every
+spot's current conditions, then registered with DuckDB so it can be queried with regular SQL. The
 chosen skill level's wave-height range and the picked states are passed in as `?` parameters, never
 as raw text in the query.
 
@@ -114,3 +127,13 @@ certain number of days of forecast, and only wave height. I changed the Open-Met
 `forecast_days: 7` for both the marine and weather APIs, so the 7-day forecast calendar has a full
 week of real data instead of just a few days, and pulled in more than wave height (period, direction,
 sea surface temp, air temp, sky condition, UV index) for each day.
+
+I then found a problem with that approach: `db/make_data.py` only fetches once, so the committed
+`surf_forecasts.csv`/`weather_forecasts.csv` stay pinned to whatever day I happened to download
+them (12/9/2026). A few days later, "today's" conditions, the weather card, and the 7-day calendar
+were all quietly showing old or missing data because the file's dates had fallen out of range. I
+fixed this by switching the app to call Open-Meteo live instead of reading those CSVs: one batched
+request for all 17 spots' current conditions (cached for the session, used by the table/map/chart),
+plus a live per-spot request for the weather card and the 7-day calendar whenever you click a row.
+Now the site always reflects real current and upcoming conditions no matter what day it's opened,
+instead of a one-time snapshot.
