@@ -52,7 +52,8 @@ wave-height filter instead of having to guess a label themselves.
 
 ## 2. How to use it
 
-Live product: https://surfap.onrender.com/ *(walkthrough video: add link here when you submit)*
+Live product: https://surfap.onrender.com/ 
+Walkthrough Video: https://app.vidcast.io/share/650dfd8b-d350-4d66-82ed-ac7cc5590f83 
 
 1. Open this folder in a terminal.
 2. `uv sync`
