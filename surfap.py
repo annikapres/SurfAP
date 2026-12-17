@@ -12,6 +12,7 @@ def _():
     import polars as pl
     import plotly.graph_objects as go
     import datetime
+    from zoneinfo import ZoneInfo
     import json
     import os
 
@@ -20,7 +21,7 @@ def _():
 
     _ = load_dotenv()  # reads OPENROUTER_API_KEY from .env into the environment
 
-    return alt, datetime, duckdb, go, json, mo, os, pl, requests
+    return ZoneInfo, alt, datetime, duckdb, go, json, mo, os, pl, requests
 
 
 @app.cell
@@ -116,7 +117,7 @@ def _(con):
 
 
 @app.cell
-def _(all_spots, con, datetime, pl, requests):
+def _(ZoneInfo, all_spots, con, datetime, pl, requests):
     LIVE_MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
     METERS_TO_FEET_LIVE = 3.28084
 
@@ -138,7 +139,8 @@ def _(all_spots, con, datetime, pl, requests):
         )
         live_response.raise_for_status()
         live_results = live_response.json()
-        _now_hour = datetime.datetime.now().hour
+        # matches the fetch's timezone=America/New_York, not the server's own clock
+        _now_hour = datetime.datetime.now(ZoneInfo("America/New_York")).hour
 
         for _spot, _result in zip(all_spots, live_results):
             _hourly = _result["hourly"]
@@ -504,7 +506,7 @@ def _(COLORS, mo, spots_table, table_rows):
 
 
 @app.cell
-def _(COLORS, con, datetime, mo, requests, spots_table, table_rows):
+def _(COLORS, ZoneInfo, con, datetime, mo, requests, spots_table, table_rows):
     # WMO weather codes grouped into a simple label + icon (https://open-meteo.com/en/docs#weathervariables)
     WEATHER_ICONS = {
         0: ("Sunny", "\u2600\ufe0f"),
@@ -534,8 +536,11 @@ def _(COLORS, con, datetime, mo, requests, spots_table, table_rows):
             [weather_spot_id],
         ).fetchone()
 
-        weather_today = datetime.date.today()
-        now_hour = datetime.datetime.now().hour
+        # the fetch below uses timezone=America/New_York, so "today"/"now" must match that zone,
+        # not the server's own clock (which may already be a different day in UTC)
+        weather_now = datetime.datetime.now(ZoneInfo("America/New_York"))
+        weather_today = weather_now.date()
+        now_hour = weather_now.hour
 
         weather_error = None
         current_temp = None
@@ -623,7 +628,7 @@ def _(COLORS, con, datetime, mo, requests, spots_table, table_rows):
 
 
 @app.cell
-def _(COLORS, chosen, con, datetime, mo, requests, skill_dropdown, spots_table):
+def _(COLORS, ZoneInfo, chosen, con, datetime, mo, requests, skill_dropdown, spots_table):
     WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
     METERS_TO_FEET = 3.28084
@@ -671,7 +676,8 @@ def _(COLORS, chosen, con, datetime, mo, requests, skill_dropdown, spots_table):
         except (requests.RequestException, KeyError, ValueError) as marine_fetch_error:
             marine_error = str(marine_fetch_error)
 
-        today = datetime.date.today()
+        # matches the fetch's timezone=America/New_York, not the server's own clock
+        today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
         min_face = chosen["min_face_ft"]
         max_face = chosen["max_face_ft"]
 
